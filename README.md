@@ -36,15 +36,16 @@ A check costs 1 credit per scored word, and only when it returns a verdict. A re
 
 ## Settings
 
-- **API key**: your `ach_live_` key. Joplin stores the key in your system keychain when one is available. Otherwise it stores it unencrypted in its local settings database.
+- **API key**: your `ach_live_` key. Joplin tries to save the key in your system keychain. If it can't, it saves the key unencrypted in its local settings database.
 - **Rewrite mode**: Standard (default), Academic, Casual or Concise.
-- **Rewrite strength**: Light, Medium (default) or Heavy. Sets how much the wording changes when passages are rewritten one by one. For a full English rewrite checked by our detector, only Rewrite mode is used.
+- **Rewrite strength**: Light, Medium (default) or Heavy. Controls how much the wording changes in chunk-by-chunk rewrites. When our detector checks the full English rewrite, only Rewrite mode is used.
 
 ## Privacy
 
 - The plugin connects to `https://aicheckerhumanizer.com/api/v1` only when you run one of its commands. A check sends only the selected text; a rewrite sends the selected text with your mode and strength. Every request carries your API key. Other notes, titles and attachments are never sent.
 - No telemetry, no analytics.
 - What we keep on our side, for how long, and which providers process the text is set out in our [privacy policy](https://aicheckerhumanizer.com/privacy).
+- Each check and rewrite request from the plugin carries a request ID (an Idempotency-Key), so the privacy policy's rules for requests with one apply.
 
 ## Install
 
