@@ -123,7 +123,7 @@ function httpError(
   }
   if (status === 429 && code === 'rate_limited') {
     if (isConcurrentDetectionLimit(status, body, endpoint)) {
-      return new ApiError('Too many checks are running at once. Wait a few seconds and try again. No credits were used.');
+      return new ApiError('Too many checks are running on your account. Wait for one to finish, then try again. No credits were used.');
     }
     let wait = 'a few minutes';
     if (retryAfterMs !== undefined) {
@@ -149,7 +149,8 @@ function httpError(
     return new ApiError(`The selection is too long.${detail} Select less text and try again.`);
   }
   if (status === 413 && code === 'too_many_units') {
-    return new ApiError('This selection splits into more than 200 chunks, the limit for one rewrite. Select less text and try again.');
+    const limit = typeof body?.maxUnits === 'number' ? ` (the limit is ${body.maxUnits} chunks)` : '';
+    return new ApiError(`The selection has too many paragraphs or long passages to rewrite at once${limit}. Select less text and try again.`);
   }
   if (status === 422 && code === 'language_unsupported') {
     return new ApiError("This text isn't in a language we support. We work with English, Spanish, Portuguese and French.");
@@ -339,8 +340,7 @@ export function formatDetection(result: Detection): string {
   const scored = result.sentences?.filter(({ color }) => color === 'ai' || color === 'suspicious' || color === 'human') ?? [];
   const flagged = scored.filter(({ color }) => color !== 'human');
   if (scored.length) {
-    const verb = flagged.length === 1 ? 'looks' : 'look';
-    lines.push(`${formatInteger(flagged.length)} of ${formatInteger(scored.length)} scored sentences ${verb} AI-written or suspicious.`);
+    lines.push(`The detector scored ${formatCount(scored.length, 'sentence')} and flagged ${formatInteger(flagged.length)} as AI-written or suspicious.`);
     for (const { text } of flagged.slice(0, 20)) {
       const excerpt = text.trim().replace(/\s*[\r\n]+\s*/g, ' ');
       lines.push(`• ${excerpt}${/[.!?…]["'’”)]*$/.test(excerpt) ? '' : '.'}`);
@@ -385,7 +385,7 @@ export function formatHumanize(task: HumanizeTask, skippedWords = 0): string {
   if (task.status === 'unchanged') return 'The rewrite left your text as it was. No credits were used.';
   if (task.status === 'failed') {
     if (task.reason === 'not_humanized') {
-      return "Our detector didn't rate the rewrite as likely human, so we kept your original text. No credits were used. Try again, or choose a different rewrite mode.";
+      return "We couldn't return a rewrite that our detector rates likely human. Your text is unchanged and no credits were used. Try again, or choose a different rewrite mode.";
     }
     if (task.reason === 'queue_timeout' || task.reason === 'unavailable') {
       return 'The rewriter is busy right now. No credits were used. Try again in a minute.';

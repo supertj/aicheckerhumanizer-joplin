@@ -305,7 +305,7 @@ joplin.plugins.register({
         value: 'medium',
         isEnum: true,
         options: strengths,
-        description: 'How much the wording changes. English rewrites that our detector checks ignore this and use the rewrite mode.',
+        description: 'Controls how much the wording changes in chunk-by-chunk rewrites. When our detector checks a full English rewrite, only the rewrite mode applies.',
       },
     });
 

@@ -14,7 +14,7 @@ const key = 'ach_live_' + 'x'.repeat(32);
 const networkError = "Couldn't reach AI Checker Humanizer. Check your connection, then check your credit balance before trying again.";
 const timeoutMessage = 'We stopped waiting for the rewrite after 10 minutes. It may still finish and use credits. Check your balance before trying again.';
 const busyService = 'The service is busy right now. No credits were used. Try again in a minute.';
-const concurrentLimitMessage = 'Too many checks are running at once. Wait a few seconds and try again. No credits were used.';
+const concurrentLimitMessage = 'Too many checks are running on your account. Wait for one to finish, then try again. No credits were used.';
 const wholeTextNote = 'Spanish and French get a verdict for the whole text, so no sentences are highlighted.';
 const id = '00000000-0000-4000-8000-000000000000';
 const response = (status: number, body: object = {}, retryAfter?: string): Response =>
@@ -135,7 +135,7 @@ describe('errors', () => {
     [429, 'api_paused', 'Too many checks or rewrites today ended without a result, so new ones are paused until midnight UTC. No credits were used.'],
     [409, 'busy', 'Another rewrite on your account is still running. Wait for it to finish, then try again.'],
     [413, 'too_long', 'The selection is too long. Select less text and try again.'],
-    [413, 'too_many_units', 'This selection splits into more than 200 chunks, the limit for one rewrite. Select less text and try again.'],
+    [413, 'too_many_units', 'The selection has too many paragraphs or long passages to rewrite at once. Select less text and try again.'],
     [422, 'language_unsupported', "This text isn't in a language we support. We work with English, Spanish, Portuguese and French."],
     [422, 'nothing_to_rewrite', "There's nothing we can rewrite in this selection. Select at least one full sentence."],
   ] as const)('uses plugin copy for HTTP %i %s', async (status, code, message) => {
@@ -152,6 +152,13 @@ describe('errors', () => {
     });
     await expect(client.startHumanize('note', 'standard', 'medium')).rejects.toMatchObject({
       message: 'The selection is too long. A rewrite takes up to 1 word. Select less text and try again.',
+    });
+  });
+
+  it('uses the chunk limit from the rewrite error response', async () => {
+    const { client } = fixture(response(413, { error: 'too_many_units', maxUnits: 150 }));
+    await expect(client.startHumanize('note', 'standard', 'medium')).rejects.toMatchObject({
+      message: 'The selection has too many paragraphs or long passages to rewrite at once (the limit is 150 chunks). Select less text and try again.',
     });
   });
 
@@ -450,7 +457,7 @@ describe('result messages', () => {
       score: 50,
       verdict: { basis: 'dominant_language', language: 'es', label: 'mixed' },
       sentences: [{ text: 'Human text.', color: 'human' }],
-    })).toBe('AI score 50/100: Mixed.\n0 of 1 scored sentences look AI-written or suspicious.');
+    })).toBe('AI score 50/100: Mixed.\nThe detector scored 1 sentence and flagged 0 as AI-written or suspicious.');
   });
 
   it('formats per-language verdicts including unknown language codes', () => {
@@ -495,7 +502,7 @@ describe('result messages', () => {
       { text: 'Unsupported.', color: 'unsupported' },
     ]) });
     expect(result.split('\n')).toEqual([
-      'AI score 80/100: Likely AI-written.', '22 of 23 scored sentences look AI-written or suspicious.',
+      'AI score 80/100: Likely AI-written.', 'The detector scored 23 sentences and flagged 22 as AI-written or suspicious.',
       ...sentences.slice(0, 20).map(sentence => `• ${sentence.text}`), 'and 2 more.',
     ]);
   });
@@ -504,20 +511,23 @@ describe('result messages', () => {
     expect(formatDetection({ score: 100, verdict: { basis: 'dominant_language', language: 'en', label: 'likely_ai' }, sentences: [
       { text: 'First\r\n excerpt', color: 'ai' }, { text: '“Second?”', color: 'suspicious' },
     ] }).split('\n')).toEqual([
-      'AI score 100/100: Likely AI-written.', '2 of 2 scored sentences look AI-written or suspicious.', '• First excerpt.', '• “Second?”',
+      'AI score 100/100: Likely AI-written.', 'The detector scored 2 sentences and flagged 2 as AI-written or suspicious.', '• First excerpt.', '• “Second?”',
     ]);
   });
 
-  it('uses the singular verb when one sentence is flagged', () => {
+  it('shows singular and plural scored counts when one sentence is flagged', () => {
+    expect(formatDetection({ score: 50, verdict: { basis: 'dominant_language', language: 'en', label: 'mixed' }, sentences: [
+      { text: 'Flagged text.', color: 'ai' },
+    ] })).toBe('AI score 50/100: Mixed.\nThe detector scored 1 sentence and flagged 1 as AI-written or suspicious.\n• Flagged text.');
     expect(formatDetection({ score: 50, verdict: { basis: 'dominant_language', language: 'en', label: 'mixed' }, sentences: [
       { text: 'Flagged text.', color: 'ai' }, { text: 'Other text.', color: 'human' },
-    ] })).toBe('AI score 50/100: Mixed.\n1 of 2 scored sentences looks AI-written or suspicious.\n• Flagged text.');
+    ] })).toBe('AI score 50/100: Mixed.\nThe detector scored 2 sentences and flagged 1 as AI-written or suspicious.\n• Flagged text.');
   });
 
   it('shows a zero count when all scored sentences look human', () => {
     expect(formatDetection({ score: 0, verdict: { basis: 'dominant_language', language: 'en', label: 'likely_human' }, sentences: [
       { text: 'Human text.', color: 'human' }, { text: 'Other text.', color: null },
-    ] })).toBe('AI score 0/100: Likely human-written.\n0 of 1 scored sentences look AI-written or suspicious.');
+    ] })).toBe('AI score 0/100: Likely human-written.\nThe detector scored 1 sentence and flagged 0 as AI-written or suspicious.');
   });
 
   it('formats completed and partial results with skipped-word and credit counts', () => {
@@ -534,8 +544,8 @@ describe('result messages', () => {
 
   it.each([
     [task('unchanged'), 'The rewrite left your text as it was. No credits were used.'],
-    [task('failed', { reason: 'not_humanized', message: 'API task message.' }), "Our detector didn't rate the rewrite as likely human, so we kept your original text. No credits were used. Try again, or choose a different rewrite mode."],
-    [task('failed', { reason: 'not_humanized' }), "Our detector didn't rate the rewrite as likely human, so we kept your original text. No credits were used. Try again, or choose a different rewrite mode."],
+    [task('failed', { reason: 'not_humanized', message: 'API task message.' }), "We couldn't return a rewrite that our detector rates likely human. Your text is unchanged and no credits were used. Try again, or choose a different rewrite mode."],
+    [task('failed', { reason: 'not_humanized' }), "We couldn't return a rewrite that our detector rates likely human. Your text is unchanged and no credits were used. Try again, or choose a different rewrite mode."],
     [task('failed', { reason: 'queue_timeout' }), 'The rewriter is busy right now. No credits were used. Try again in a minute.'],
     [task('failed', { reason: 'unavailable' }), 'The rewriter is busy right now. No credits were used. Try again in a minute.'],
     [task('failed'), 'The rewrite failed. No credits were used. Try again in a minute.'],
