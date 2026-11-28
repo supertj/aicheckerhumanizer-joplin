@@ -135,7 +135,7 @@ describe('errors', () => {
     [429, 'api_paused', 'Too many checks or rewrites today ended without a result, so new ones are paused until midnight UTC. No credits were used.'],
     [409, 'busy', 'Another rewrite on your account is still running. Wait for it to finish, then try again.'],
     [413, 'too_long', 'The selection is too long. Select less text and try again.'],
-    [413, 'too_many_units', 'The selection has too many paragraphs or long passages to rewrite at once. Select less text and try again.'],
+    [413, 'too_many_units', 'This selection splits into too many chunks to rewrite at once. Select fewer paragraphs, or part of a long one.'],
     [422, 'language_unsupported', "This text isn't in a language we support. We work with English, Spanish, Portuguese and French."],
     [422, 'nothing_to_rewrite', "There's nothing we can rewrite in this selection. Select at least one full sentence."],
   ] as const)('uses plugin copy for HTTP %i %s', async (status, code, message) => {
@@ -158,7 +158,7 @@ describe('errors', () => {
   it('uses the chunk limit from the rewrite error response', async () => {
     const { client } = fixture(response(413, { error: 'too_many_units', maxUnits: 150 }));
     await expect(client.startHumanize('note', 'standard', 'medium')).rejects.toMatchObject({
-      message: 'The selection has too many paragraphs or long passages to rewrite at once (the limit is 150 chunks). Select less text and try again.',
+      message: 'This selection splits into too many chunks to rewrite at once (the limit is 150). Select fewer paragraphs, or part of a long one.',
     });
   });
 
@@ -544,8 +544,8 @@ describe('result messages', () => {
 
   it.each([
     [task('unchanged'), 'The rewrite left your text as it was. No credits were used.'],
-    [task('failed', { reason: 'not_humanized', message: 'API task message.' }), "We couldn't return a rewrite that our detector rates likely human. Your text is unchanged and no credits were used. Try again, or choose a different rewrite mode."],
-    [task('failed', { reason: 'not_humanized' }), "We couldn't return a rewrite that our detector rates likely human. Your text is unchanged and no credits were used. Try again, or choose a different rewrite mode."],
+    [task('failed', { reason: 'not_humanized', message: 'API task message.' }), "Our detector didn't rate the rewrite as likely human-written, so your text is unchanged. No credits were used. Try again, or choose a different rewrite mode."],
+    [task('failed', { reason: 'not_humanized' }), "Our detector didn't rate the rewrite as likely human-written, so your text is unchanged. No credits were used. Try again, or choose a different rewrite mode."],
     [task('failed', { reason: 'queue_timeout' }), 'The rewriter is busy right now. No credits were used. Try again in a minute.'],
     [task('failed', { reason: 'unavailable' }), 'The rewriter is busy right now. No credits were used. Try again in a minute.'],
     [task('failed'), 'The rewrite failed. No credits were used. Try again in a minute.'],
