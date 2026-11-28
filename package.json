@@ -1,0 +1,25 @@
+{
+  "name": "joplin-plugin-ai-checker-humanizer",
+  "version": "1.0.0",
+  "description": "Check selected text in a Joplin note for AI writing and humanize it with the AI Checker Humanizer API.",
+  "license": "MIT",
+  "keywords": [
+    "joplin-plugin"
+  ],
+  "files": [
+    "publish"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "dist": "node scripts/build.mjs",
+    "prepare": "npm run dist"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.6",
+    "esbuild": "0.28.2",
+    "tar": "7.5.23",
+    "typescript": "7.0.2",
+    "vitest": "5.1.0"
+  }
+}

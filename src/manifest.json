@@ -1,0 +1,17 @@
+{
+  "manifest_version": 1,
+  "id": "com.aicheckerhumanizer.joplin",
+  "app_min_version": "3.0",
+  "version": "1.0.0",
+  "name": "AI Checker Humanizer",
+  "description": "Check selected note text for AI writing and humanize it, using your AI Checker Humanizer API key.",
+  "author": "AI Checker Humanizer",
+  "homepage_url": "https://aicheckerhumanizer.com/ai-detector",
+  "repository_url": "https://github.com/supertj/aicheckerhumanizer-joplin",
+  "keywords": ["ai detection", "humanize", "writing"],
+  "categories": ["editor", "integrations"],
+  "platforms": ["desktop"],
+  "icons": {
+    "48": "icons/icon-48.png"
+  }
+}
