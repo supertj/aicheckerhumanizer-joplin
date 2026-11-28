@@ -12,13 +12,17 @@ import type { HumanizeTask, Request, Response } from '../src/api-client';
 
 const key = 'ach_live_' + 'x'.repeat(32);
 const networkError = "Couldn't reach AI Checker Humanizer. Check your connection, then check your credit balance before trying again.";
-const timeoutMessage = 'The rewrite is still running after 10 minutes. It may still finish and use credits, so check your balance before trying again.';
+const timeoutMessage = 'We stopped waiting for the rewrite after 10 minutes. It may still finish and use credits. Check your balance before trying again.';
 const busyService = 'The service is busy right now. No credits were used. Try again in a minute.';
+const concurrentLimitMessage = 'Too many checks are running at once. Wait a few seconds and try again. No credits were used.';
+const wholeTextNote = 'Spanish and French get a verdict for the whole text, so no sentences are highlighted.';
 const id = '00000000-0000-4000-8000-000000000000';
 const response = (status: number, body: object = {}, retryAfter?: string): Response =>
   ({ status, body: JSON.stringify(body), retryAfter });
 const failure = (status: number, error: string, message = 'API message', retryAfter?: number, header?: string) =>
   response(status, { error, message, retryAfter }, header);
+const concurrentLimit = (retryAfter?: number, header?: string) =>
+  response(429, { error: 'rate_limited', reason: 'too_many_concurrent', retryAfter }, header);
 
 function fixture(...replies: (Response | Error | ((request: Request) => Response))[]) {
   const requests: Request[] = [];
@@ -131,7 +135,7 @@ describe('errors', () => {
     [429, 'api_paused', 'Too many checks or rewrites today ended without a result, so new ones are paused until midnight UTC. No credits were used.'],
     [409, 'busy', 'Another rewrite on your account is still running. Wait for it to finish, then try again.'],
     [413, 'too_long', 'The selection is too long. Select less text and try again.'],
-    [413, 'too_many_units', 'The selection has too many paragraphs to rewrite at once. Select less text and try again.'],
+    [413, 'too_many_units', 'This selection splits into more than 200 chunks, the limit for one rewrite. Select less text and try again.'],
     [422, 'language_unsupported', "This text isn't in a language we support. We work with English, Spanish, Portuguese and French."],
     [422, 'nothing_to_rewrite', "There's nothing we can rewrite in this selection. Select at least one full sentence."],
   ] as const)('uses plugin copy for HTTP %i %s', async (status, code, message) => {
@@ -177,7 +181,7 @@ describe('errors', () => {
     'uses HTTP fallback for body %s',
     async body => {
       const { client } = fixture({ status: 400, body });
-      await expect(client.detect('note')).rejects.toThrow('Something went wrong (error 400). Try again in a minute.');
+      await expect(client.detect('note')).rejects.toThrow('Something went wrong (error 400). Try again.');
     },
   );
 
@@ -224,6 +228,39 @@ describe('retries', () => {
     expect(delays).toEqual([3_000, 6_000]);
     expect(requests).toHaveLength(3);
     expect(requests.every(request => request.headers['Idempotency-Key'] === requests[0].headers['Idempotency-Key'])).toBe(true);
+  });
+
+  it('retries a concurrent detection limit with the original request and idempotency key', async () => {
+    const result = { score: 80, verdict: { basis: 'dominant_language', language: 'en', label: 'likely_ai' } };
+    const { client, requests, delays } = fixture(concurrentLimit(2, '20'), concurrentLimit(undefined, '4'), response(200, result));
+    await expect(client.detect('note')).resolves.toEqual(result);
+    expect(delays).toEqual([2_000, 4_000]);
+    expect(requests).toEqual([requests[0], requests[0], requests[0]]);
+    expect(requests[0].headers['Idempotency-Key']).toBeTruthy();
+  });
+
+  it('reports the concurrent detection limit after at most two retries', async () => {
+    const limited = concurrentLimit(30);
+    const { client, requests, delays } = fixture(limited, limited, limited);
+    await expect(client.detect('note')).rejects.toMatchObject({ message: concurrentLimitMessage });
+    expect(requests).toHaveLength(3);
+    expect(delays).toEqual([30_000, 30_000]);
+  });
+
+  it('reports the concurrent detection limit immediately when Retry-After exceeds 30 seconds', async () => {
+    const { client, requests, delays } = fixture(concurrentLimit(31));
+    await expect(client.detect('note')).rejects.toMatchObject({ message: concurrentLimitMessage });
+    expect(requests).toHaveLength(1);
+    expect(delays).toEqual([]);
+  });
+
+  it('keeps the hourly-limit message for other detection limit reasons', async () => {
+    const { client, requests, delays } = fixture(response(429, { error: 'rate_limited', reason: 'hourly_limit', retryAfter: 2 }));
+    await expect(client.detect('note')).rejects.toMatchObject({
+      message: "You've reached the hourly limit for your API key. No credits were used. Try again in 2 seconds.",
+    });
+    expect(requests).toHaveLength(1);
+    expect(delays).toEqual([]);
   });
 
   it('retries GET 503 with an HTTP-date Retry-After', async () => {
@@ -381,8 +418,39 @@ describe('result messages', () => {
     ['mixed', 'Mixed'],
     ['likely_human', 'Likely human-written'],
   ] as const)('formats a dominant-language %s verdict', (label, expected) => {
-    expect(formatDetection({ score: 85, verdict: { basis: 'dominant_language', label }, creditsCharged: 1500, creditsRemaining: 2000 }))
+    expect(formatDetection({ score: 85, verdict: { basis: 'dominant_language', language: 'en', label }, creditsCharged: 1500, creditsRemaining: 2000 }))
       .toBe(`AI score 85/100: ${expected}.\n1,500 credits used, 2,000 left.`);
+  });
+
+  it.each(['es', 'fr'])('explains missing sentence highlights for a %s dominant verdict', language => {
+    expect(formatDetection({
+      score: 85,
+      verdict: { basis: 'dominant_language', language, label: 'likely_ai' },
+      sentences: [{ text: 'Uncolored.', color: null }],
+    })).toBe(`AI score 85/100: Likely AI-written.\n${wholeTextNote}`);
+  });
+
+  it.each(['pt', 'de'])('omits the highlight note for a %s dominant verdict with no scored sentences', language => {
+    expect(formatDetection({ score: 85, verdict: { basis: 'dominant_language', language, label: 'likely_ai' } }))
+      .toBe('AI score 85/100: Likely AI-written.');
+  });
+
+  it('explains missing sentence highlights when all verdict parts are Spanish or French', () => {
+    expect(formatDetection({
+      score: 70,
+      verdict: {
+        basis: 'per_language',
+        parts: [{ language: 'es', words: 200, label: 'likely_ai' }, { language: 'fr', words: 250, label: 'mixed' }],
+      },
+    })).toBe(`Overall AI score 70/100.\nSpanish (200 words): Likely AI-written.\nFrench (250 words): Mixed.\n${wholeTextNote}`);
+  });
+
+  it('omits the highlight note when a whole-text verdict also has scored sentences', () => {
+    expect(formatDetection({
+      score: 50,
+      verdict: { basis: 'dominant_language', language: 'es', label: 'mixed' },
+      sentences: [{ text: 'Human text.', color: 'human' }],
+    })).toBe('AI score 50/100: Mixed.\n0 of 1 scored sentences look AI-written or suspicious.');
   });
 
   it('formats per-language verdicts including unknown language codes', () => {
@@ -419,7 +487,7 @@ describe('result messages', () => {
   });
 
   it('counts scored sentences and lists only the first 20 flagged ones', () => {
-    const verdict = { basis: 'dominant_language', label: 'likely_ai' } as const;
+    const verdict = { basis: 'dominant_language', language: 'en', label: 'likely_ai' } as const;
     const sentences = Array.from({ length: 22 }, (_, index) => ({ text: `Sentence ${index + 1}.`, color: index % 2 ? 'ai' : 'suspicious' }));
     const result = formatDetection({ score: 80, verdict, sentences: sentences.concat([
       { text: 'Human.', color: 'human' },
@@ -427,29 +495,29 @@ describe('result messages', () => {
       { text: 'Unsupported.', color: 'unsupported' },
     ]) });
     expect(result.split('\n')).toEqual([
-      'AI score 80/100: Likely AI-written.', '22 of 23 sentences look AI-written.',
+      'AI score 80/100: Likely AI-written.', '22 of 23 scored sentences look AI-written or suspicious.',
       ...sentences.slice(0, 20).map(sentence => `• ${sentence.text}`), 'and 2 more.',
     ]);
   });
 
   it('keeps excerpts on one punctuated line each', () => {
-    expect(formatDetection({ score: 100, verdict: { basis: 'dominant_language', label: 'likely_ai' }, sentences: [
+    expect(formatDetection({ score: 100, verdict: { basis: 'dominant_language', language: 'en', label: 'likely_ai' }, sentences: [
       { text: 'First\r\n excerpt', color: 'ai' }, { text: '“Second?”', color: 'suspicious' },
     ] }).split('\n')).toEqual([
-      'AI score 100/100: Likely AI-written.', '2 of 2 sentences look AI-written.', '• First excerpt.', '• “Second?”',
+      'AI score 100/100: Likely AI-written.', '2 of 2 scored sentences look AI-written or suspicious.', '• First excerpt.', '• “Second?”',
     ]);
   });
 
   it('uses the singular verb when one sentence is flagged', () => {
-    expect(formatDetection({ score: 50, verdict: { basis: 'dominant_language', label: 'mixed' }, sentences: [
+    expect(formatDetection({ score: 50, verdict: { basis: 'dominant_language', language: 'en', label: 'mixed' }, sentences: [
       { text: 'Flagged text.', color: 'ai' }, { text: 'Other text.', color: 'human' },
-    ] })).toBe('AI score 50/100: Mixed.\n1 of 2 sentences looks AI-written.\n• Flagged text.');
+    ] })).toBe('AI score 50/100: Mixed.\n1 of 2 scored sentences looks AI-written or suspicious.\n• Flagged text.');
   });
 
   it('shows a zero count when all scored sentences look human', () => {
-    expect(formatDetection({ score: 0, verdict: { basis: 'dominant_language', label: 'likely_human' }, sentences: [
+    expect(formatDetection({ score: 0, verdict: { basis: 'dominant_language', language: 'en', label: 'likely_human' }, sentences: [
       { text: 'Human text.', color: 'human' }, { text: 'Other text.', color: null },
-    ] })).toBe('AI score 0/100: Likely human-written.\n0 of 1 sentences look AI-written.');
+    ] })).toBe('AI score 0/100: Likely human-written.\n0 of 1 scored sentences look AI-written or suspicious.');
   });
 
   it('formats completed and partial results with skipped-word and credit counts', () => {
@@ -465,9 +533,9 @@ describe('result messages', () => {
   });
 
   it.each([
-    [task('unchanged'), 'Nothing needed changing. No credits were used.'],
-    [task('failed', { reason: 'not_humanized', message: 'API task message.' }), "We couldn't rewrite this so our detector rates it as human, so your text wasn't changed. No credits were used. Try again, or try a different rewrite mode."],
-    [task('failed', { reason: 'not_humanized' }), "We couldn't rewrite this so our detector rates it as human, so your text wasn't changed. No credits were used. Try again, or try a different rewrite mode."],
+    [task('unchanged'), 'The rewrite left your text as it was. No credits were used.'],
+    [task('failed', { reason: 'not_humanized', message: 'API task message.' }), "Our detector didn't rate the rewrite as likely human, so we kept your original text. No credits were used. Try again, or choose a different rewrite mode."],
+    [task('failed', { reason: 'not_humanized' }), "Our detector didn't rate the rewrite as likely human, so we kept your original text. No credits were used. Try again, or choose a different rewrite mode."],
     [task('failed', { reason: 'queue_timeout' }), 'The rewriter is busy right now. No credits were used. Try again in a minute.'],
     [task('failed', { reason: 'unavailable' }), 'The rewriter is busy right now. No credits were used. Try again in a minute.'],
     [task('failed'), 'The rewrite failed. No credits were used. Try again in a minute.'],

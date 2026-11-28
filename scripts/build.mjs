@@ -38,7 +38,7 @@ await build({
 });
 await build({
   absWorkingDir: root,
-  entryPoints: ['src/editor-window.cts'],
+  entryPoints: ['src/editor-window.ts'],
   outfile: 'dist/editor-window.js',
   bundle: true,
   platform: 'node',

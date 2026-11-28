@@ -13,8 +13,8 @@ function idFor(element: HTMLElement): string {
   return owner[windowKey] ??= crypto.randomUUID();
 }
 
-export = () => ({
-  plugin(editor: CodeMirrorControl | LegacyEditor) {
+export default () => ({
+  plugin(editor: Pick<CodeMirrorControl, 'editor' | 'registerCommand'> | LegacyEditor) {
     if ('registerCommand' in editor) {
       editor.registerCommand(EDITOR_WINDOW_COMMAND, () => idFor(editor.editor.dom));
     } else {

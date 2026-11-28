@@ -23,7 +23,7 @@ interface LanguageVerdict {
 
 export interface Detection extends Credits {
   score: number | null;
-  verdict: { basis: 'dominant_language'; label: Label }
+  verdict: { basis: 'dominant_language'; language: string; label: Label }
     | { basis: 'per_language'; parts: LanguageVerdict[] }
     | null;
   reason?: string | null;
@@ -71,7 +71,7 @@ type SelectionRequest = { text: string; mode?: Mode; strength?: Strength };
 type Endpoint = '/detect' | '/humanize' | '/balance' | `/humanize/${string}`;
 
 const networkError = "Couldn't reach AI Checker Humanizer. Check your connection, then check your credit balance before trying again.";
-const pollTimeout = 'The rewrite is still running after 10 minutes. It may still finish and use credits, so check your balance before trying again.';
+const pollTimeout = 'We stopped waiting for the rewrite after 10 minutes. It may still finish and use credits. Check your balance before trying again.';
 const pollIntervalMs = 3_000;
 const terminalStatuses = new Set(['completed', 'partial', 'unchanged', 'failed', 'cancelled']);
 const formatInteger = (value: number) => value.toLocaleString('en-US');
@@ -91,6 +91,11 @@ function redact(message: string, key: string): string {
   return key ? message.replaceAll(key, '[redacted]') : message;
 }
 
+function isConcurrentDetectionLimit(status: number, body: JsonObject | undefined, endpoint: Endpoint): boolean {
+  return endpoint === '/detect' && status === 429 && body?.error === 'rate_limited'
+    && body.reason === 'too_many_concurrent';
+}
+
 function httpError(
   status: number, body: JsonObject | undefined, endpoint: Endpoint, key: string,
   retryAfterMs: number | undefined, mode: Mode | undefined,
@@ -102,6 +107,7 @@ function httpError(
     return new ApiError('This rewrite expired before we could collect it. It may have used credits, so check your balance before running Humanize selection again.');
   }
   if (status === 503) {
+    // API docs, Error codes: 503 is temporary and costs no credits.
     return new ApiError('The service is busy right now. No credits were used. Try again in a minute.');
   }
 
@@ -116,6 +122,9 @@ function httpError(
     return new ApiError('Your trial credits are paused until midnight UTC. Paid credits still work. No credits were used.', 'buyCredits');
   }
   if (status === 429 && code === 'rate_limited') {
+    if (isConcurrentDetectionLimit(status, body, endpoint)) {
+      return new ApiError('Too many checks are running at once. Wait a few seconds and try again. No credits were used.');
+    }
     let wait = 'a few minutes';
     if (retryAfterMs !== undefined) {
       wait = retryAfterMs < 60_000
@@ -140,7 +149,7 @@ function httpError(
     return new ApiError(`The selection is too long.${detail} Select less text and try again.`);
   }
   if (status === 413 && code === 'too_many_units') {
-    return new ApiError('The selection has too many paragraphs to rewrite at once. Select less text and try again.');
+    return new ApiError('This selection splits into more than 200 chunks, the limit for one rewrite. Select less text and try again.');
   }
   if (status === 422 && code === 'language_unsupported') {
     return new ApiError("This text isn't in a language we support. We work with English, Spanish, Portuguese and French.");
@@ -154,7 +163,7 @@ function httpError(
 
   const message = typeof body?.message === 'string' && body.message
     ? redact(body.message, key)
-    : `Something went wrong (error ${status}). Try again in a minute.`;
+    : `Something went wrong (error ${status}). Try again.`;
   return new ApiError(message);
 }
 
@@ -261,6 +270,7 @@ export class ApiClient {
         continue;
       }
       const retryable = status === 503
+        || isConcurrentDetectionLimit(status, json, endpoint)
         || (status === 409 && endpoint === '/detect' && json?.error === 'in_progress')
         || (status === 429 && taskRequest);
       if (retryable && attempt < 2) {
@@ -291,8 +301,10 @@ const labels: Record<Label, string> = {
   likely_human: 'Likely human-written',
 };
 const languages: Readonly<Record<string, string>> = { en: 'English', es: 'Spanish', pt: 'Portuguese', fr: 'French' };
+const isWholeTextOnly = (language: string) => language === 'es' || language === 'fr';
 
 function noVerdict(reason?: string | null): string {
+  // API docs, Detect: requests without a verdict cost no credits.
   switch (reason) {
     case 'too_short':
       return 'Not enough text for a verdict. Select at least 150 words of English, or 200 words of Spanish, Portuguese or French. No credits were used.';
@@ -328,12 +340,17 @@ export function formatDetection(result: Detection): string {
   const flagged = scored.filter(({ color }) => color !== 'human');
   if (scored.length) {
     const verb = flagged.length === 1 ? 'looks' : 'look';
-    lines.push(`${formatInteger(flagged.length)} of ${formatInteger(scored.length)} sentences ${verb} AI-written.`);
+    lines.push(`${formatInteger(flagged.length)} of ${formatInteger(scored.length)} scored sentences ${verb} AI-written or suspicious.`);
     for (const { text } of flagged.slice(0, 20)) {
       const excerpt = text.trim().replace(/\s*[\r\n]+\s*/g, ' ');
       lines.push(`• ${excerpt}${/[.!?…]["'’”)]*$/.test(excerpt) ? '' : '.'}`);
     }
     if (flagged.length > 20) lines.push(`and ${formatInteger(flagged.length - 20)} more.`);
+  } else if (verdict) {
+    const wholeTextOnly = verdict.basis === 'dominant_language'
+      ? isWholeTextOnly(verdict.language)
+      : verdict.parts.length > 0 && verdict.parts.every(({ language }) => isWholeTextOnly(language));
+    if (wholeTextOnly) lines.push('Spanish and French get a verdict for the whole text, so no sentences are highlighted.');
   }
   return lines.join('\n');
 }
@@ -364,16 +381,18 @@ export function formatHumanize(task: HumanizeTask, skippedWords = 0): string {
     }
     return parts.filter(Boolean).join(' ');
   }
-  if (task.status === 'unchanged') return 'Nothing needed changing. No credits were used.';
+  // API docs, Task statuses: unchanged and failed rewrites cost no credits.
+  if (task.status === 'unchanged') return 'The rewrite left your text as it was. No credits were used.';
   if (task.status === 'failed') {
     if (task.reason === 'not_humanized') {
-      return "We couldn't rewrite this so our detector rates it as human, so your text wasn't changed. No credits were used. Try again, or try a different rewrite mode.";
+      return "Our detector didn't rate the rewrite as likely human, so we kept your original text. No credits were used. Try again, or choose a different rewrite mode.";
     }
     if (task.reason === 'queue_timeout' || task.reason === 'unavailable') {
       return 'The rewriter is busy right now. No credits were used. Try again in a minute.';
     }
     return 'The rewrite failed. No credits were used. Try again in a minute.';
   }
+  // API docs, Task statuses: cancelled rewrites cost no credits.
   return 'This rewrite was stopped. No credits were used.';
 }
 

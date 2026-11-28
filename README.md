@@ -4,15 +4,15 @@ Select text in a note and run it through the <a href="https://aicheckerhumanizer
 
 ## What it does
 
-- **Check selection for AI** sends the selected text. When there's enough text for a verdict, it shows an AI score from 0 to 100 and a label: Likely AI-written, Mixed or Likely human-written; otherwise it tells you why there's no verdict. For English and Portuguese, the result also lists the sentences that look AI-written. Spanish and French get a verdict for the text as a whole.
-- **Humanize selection** rewrites the selected text and puts the result in place of the selection. If the text changed while the rewrite was running, or the note was closed, the note isn't touched and the rewrite is copied to your clipboard instead.
+- **Check selection for AI** sends the selected text. When there's enough text for a verdict, it shows an AI score from 0 to 100 and a label: Likely AI-written, Mixed or Likely human-written; otherwise it tells you why there's no verdict. For English and Portuguese, the result also lists up to 20 sentences flagged as likely AI-written or suspicious. Spanish and French get a verdict for the text as a whole.
+- **Humanize selection** rewrites the selected text and puts the result in place of the selection. Keep the text selected while it runs: if the selection changed or moved, or you switched notes, the note isn't touched and the rewrite is copied to your clipboard instead.
 - **Show API credit balance** shows how many credits you have left.
 
 The commands are in the Tools menu and in the note editor's right-click menu. They work in the Markdown editor.
 
 A verdict needs at least 150 words of English, or 200 words of Spanish, Portuguese or French. One check takes up to 10,000 words and one rewrite up to 3,000.
 
-When the selection is in English and has at least 150 words, a rewrite comes back only if our detector rates the new version likely human. If none does, the note stays as it was and no credits are used.
+For English selections of 150 words or more, our detector checks the rewrite before it comes back. If the detector doesn't rate it as likely human, the note stays as it was and no credits are used.
 
 ## Get an API key
 
@@ -36,15 +36,15 @@ A check costs 1 credit per scored word, and only when it returns a verdict. A re
 
 ## Settings
 
-- **API key**: your `ach_live_` key. Joplin stores it encrypted with your system's secure storage, not in the plain settings file.
+- **API key**: your `ach_live_` key. Joplin keeps it with its secure settings (in your system keychain when one is available), not in the plain settings file.
 - **Rewrite mode**: Standard (default), Academic, Casual or Concise.
-- **Rewrite strength**: Light, Medium (default) or Heavy. How much the wording changes. English rewrites that our detector checks use the rewrite mode only.
+- **Rewrite strength**: Light, Medium (default) or Heavy. How much the wording changes. English rewrites that our detector checks ignore this and use the rewrite mode.
 
 ## Privacy
 
 - The plugin connects to `https://aicheckerhumanizer.com/api/v1` only when you run one of its commands. A check sends only the selected text; a rewrite sends the selected text with your mode and strength. Every request carries your API key. Other notes, titles and attachments are never sent.
 - No telemetry, no analytics.
-- We don't store text sent for a check. A rewrite can be collected for about 70 minutes; its encrypted text is deleted at the next cleanup after that. For each request we keep the time, the key ID, the word count, the credits charged and our processing cost, without any text, for 90 days.
+- What happens on our side is set out in the [privacy policy](https://aicheckerhumanizer.com/privacy): text sent for a check isn't stored in our database; a rewrite can be fetched for about 70 minutes, and its encrypted text is deleted at the next cleanup after that; for each request we keep the time, the key ID, the word count, the credits charged and our processing cost, without any text, for 90 days. The text is processed by the model providers behind our engine, which don't train on it; the policy names them.
 - The full details are in our [privacy policy](https://aicheckerhumanizer.com/privacy).
 
 ## Install

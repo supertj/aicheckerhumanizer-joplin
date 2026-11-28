@@ -22,7 +22,7 @@ const dialogs = () => joplin.views.dialogs;
 const show = (message: string) => dialogs().showMessageBox(message);
 const missingKey = 'Add your AI Checker Humanizer API key first.';
 const markdownOnly = 'Switch to the Markdown editor to check or humanize selected text.';
-const copied = "We couldn't replace your selection because the text changed, the note was closed or it's read-only. The rewrite was copied to your clipboard instead.";
+const copied = "We couldn't replace the selection, so the rewrite is on your clipboard.";
 
 const strengths = { light: 'Light', medium: 'Medium', heavy: 'Heavy' };
 const selectionCommands = {
@@ -48,13 +48,13 @@ let keyPrompt: Promise<void> | undefined;
 const running = new Set<string>();
 
 async function openLink(message: string, url: string) {
-  if (await show(`${message}\n\nOpen this page in your browser (${url})?`) === 0) {
+  if (await show(`${message}\n${url}`) === 0) {
     await joplin.commands.execute('openItem', url);
   }
 }
 
 async function offerCredits(message: string) {
-  await openLink(`${message}\n\nBuy credits.`, PRICING_URL);
+  await openLink(`${message}\n\nOpen the pricing page in your browser to buy API credits?`, PRICING_URL);
 }
 
 async function showBalance(client: ApiClient) {
@@ -79,7 +79,7 @@ async function promptForKey(message: string) {
   const result = await dialogs().open(keyDialog);
 
   if (result.id === 'getKey') {
-    await openLink('Get a key.', ACCOUNT_URL);
+    await openLink('Open your account page in your browser to create an API key?', ACCOUNT_URL);
   } else if (result.id === 'ok' || result.id === 'testKey') {
     const input: unknown = result.formData?.credentials?.apiKey;
     const key = typeof input === 'string' ? input.trim() : '';
@@ -305,7 +305,7 @@ joplin.plugins.register({
         value: 'medium',
         isEnum: true,
         options: strengths,
-        description: 'How much the wording changes. English rewrites that our detector checks use the rewrite mode only.',
+        description: 'How much the wording changes. English rewrites that our detector checks ignore this and use the rewrite mode.',
       },
     });
 

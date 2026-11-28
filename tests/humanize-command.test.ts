@@ -1,5 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { PRICING_URL } from '../src/api-client';
+import { ACCOUNT_URL, PRICING_URL } from '../src/api-client';
 import type { Request } from '../src/api-client';
 
 const { joplin, registered, send } = vi.hoisted(() => {
@@ -13,7 +13,7 @@ const { joplin, registered, send } = vi.hoisted(() => {
       values: vi.fn(async () => ({ mode: 'standard', strength: 'medium' })),
     },
     views: {
-      dialogs: { create: vi.fn(), setButtons: vi.fn(), showToast: vi.fn(), showMessageBox: vi.fn() },
+      dialogs: { create: vi.fn(), setButtons: vi.fn(), setHtml: vi.fn(), open: vi.fn(), showToast: vi.fn(), showMessageBox: vi.fn() },
       menuItems: { create: vi.fn() },
     },
     commands: {
@@ -33,7 +33,7 @@ vi.mock('../src/https-transport', () => ({ httpsTransport: send }));
 
 import '../src/index';
 
-const copied = "We couldn't replace your selection because the text changed, the note was closed or it's read-only. The rewrite was copied to your clipboard instead.";
+const copied = "We couldn't replace the selection, so the rewrite is on your clipboard.";
 
 describe('Joplin commands', () => {
   let text: string;
@@ -90,12 +90,28 @@ describe('Joplin commands', () => {
     await registered.get('aiCheckerHumanizer.balance')!();
 
     expect(joplin.views.dialogs.showMessageBox).toHaveBeenCalledWith(
-      `You have 0 API credits.\n\nBuy credits.\n\nOpen this page in your browser (${PRICING_URL})?`,
+      `You have 0 API credits.\n\nOpen the pricing page in your browser to buy API credits?\n${PRICING_URL}`,
     );
     if (choice === 0) {
       expect(joplin.commands.execute).toHaveBeenCalledWith('openItem', PRICING_URL);
     } else {
       expect(joplin.commands.execute).not.toHaveBeenCalled();
+    }
+  });
+
+  it.each([0, 1])('offers to open the account page to create a key and handles choice %i', async choice => {
+    joplin.settings.value.mockResolvedValueOnce('');
+    joplin.views.dialogs.open.mockResolvedValueOnce({ id: 'getKey' });
+    joplin.views.dialogs.showMessageBox.mockResolvedValueOnce(choice);
+    await humanizeSelection();
+
+    expect(joplin.views.dialogs.showMessageBox).toHaveBeenCalledWith(
+      `Open your account page in your browser to create an API key?\n${ACCOUNT_URL}`,
+    );
+    if (choice === 0) {
+      expect(joplin.commands.execute).toHaveBeenCalledWith('openItem', ACCOUNT_URL);
+    } else {
+      expect(joplin.commands.execute).not.toHaveBeenCalledWith('openItem', expect.anything());
     }
   });
 
