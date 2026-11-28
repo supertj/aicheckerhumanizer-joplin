@@ -544,8 +544,8 @@ describe('result messages', () => {
 
   it.each([
     [task('unchanged'), 'The rewrite left your text as it was. No credits were used.'],
-    [task('failed', { reason: 'not_humanized', message: 'API task message.' }), "Our detector didn't rate the rewrite as likely human-written, so your text is unchanged. No credits were used. Try again, or choose a different rewrite mode."],
-    [task('failed', { reason: 'not_humanized' }), "Our detector didn't rate the rewrite as likely human-written, so your text is unchanged. No credits were used. Try again, or choose a different rewrite mode."],
+    [task('failed', { reason: 'not_humanized', message: 'API task message.' }), "No rewrite came back with a likely human-written rating from our detector, so your text is unchanged. No credits were used. Try again, or choose a different rewrite mode."],
+    [task('failed', { reason: 'not_humanized' }), "No rewrite came back with a likely human-written rating from our detector, so your text is unchanged. No credits were used. Try again, or choose a different rewrite mode."],
     [task('failed', { reason: 'queue_timeout' }), 'The rewriter is busy right now. No credits were used. Try again in a minute.'],
     [task('failed', { reason: 'unavailable' }), 'The rewriter is busy right now. No credits were used. Try again in a minute.'],
     [task('failed'), 'The rewrite failed. No credits were used. Try again in a minute.'],

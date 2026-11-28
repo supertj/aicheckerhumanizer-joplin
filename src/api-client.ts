@@ -385,7 +385,7 @@ export function formatHumanize(task: HumanizeTask, skippedWords = 0): string {
   if (task.status === 'unchanged') return 'The rewrite left your text as it was. No credits were used.';
   if (task.status === 'failed') {
     if (task.reason === 'not_humanized') {
-      return "Our detector didn't rate the rewrite as likely human-written, so your text is unchanged. No credits were used. Try again, or choose a different rewrite mode.";
+      return "No rewrite came back with a likely human-written rating from our detector, so your text is unchanged. No credits were used. Try again, or choose a different rewrite mode.";
     }
     if (task.reason === 'queue_timeout' || task.reason === 'unavailable') {
       return 'The rewriter is busy right now. No credits were used. Try again in a minute.';

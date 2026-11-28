@@ -5,7 +5,7 @@ Select text in a note and run it through the <a href="https://aicheckerhumanizer
 ## What it does
 
 - **Check selection for AI** sends the selected text. When there's enough text for a verdict, it shows an AI score from 0 to 100 and a label: Likely AI-written, Mixed or Likely human-written; otherwise it tells you why there's no verdict. For English and Portuguese, the result also lists up to 20 sentences flagged as likely AI-written or suspicious. Spanish and French get a verdict for the text as a whole.
-- **Humanize selection** rewrites the selected text. Keep the passage selected in the same note until the rewrite is ready. If the selection has changed or moved by then, or you've switched notes, the rewrite goes to your clipboard and the note is left alone.
+- **Humanize selection** replaces the selected text with the rewrite. Keep the passage selected in the same note until the rewrite is ready. If the selection has changed or moved by then, or you've switched notes, the rewrite goes to your clipboard and the note is left alone.
 - **Show API credit balance** shows how many credits you have left.
 
 The commands are in the Tools menu and in the note editor's right-click menu. They work in the Markdown editor.
@@ -36,16 +36,15 @@ A check costs 1 credit per scored word, and only when it returns a verdict. A re
 
 ## Settings
 
-- **API key**: your `ach_live_` key. Joplin saves the key in your system keychain when it can. Otherwise it saves it, unencrypted, in its local settings database.
+- **API key**: your `ach_live_` key. Joplin stores the key in your system keychain when one is available. Otherwise it stores it unencrypted in its local settings database.
 - **Rewrite mode**: Standard (default), Academic, Casual or Concise.
-- **Rewrite strength**: Light, Medium (default) or Heavy. Sets how much the wording changes. When our detector checks a full English rewrite, only Rewrite mode applies.
+- **Rewrite strength**: Light, Medium (default) or Heavy. Sets how much the wording changes when passages are rewritten one by one. For a full English rewrite checked by our detector, only Rewrite mode is used.
 
 ## Privacy
 
 - The plugin connects to `https://aicheckerhumanizer.com/api/v1` only when you run one of its commands. A check sends only the selected text; a rewrite sends the selected text with your mode and strength. Every request carries your API key. Other notes, titles and attachments are never sent.
 - No telemetry, no analytics.
-- On our side, text sent for a check isn't saved in our database. We cache passage fingerprints and scores, without the text, for 24 hours. Each request from the plugin carries a request ID, so the scores and sentence positions it gets back (also without the text) are kept for 24 hours too, and a retry of that same request returns the same result. A rewrite can be fetched for about 70 minutes; its encrypted text is then deleted at the next cleanup, once the task has been finished for at least 10 minutes. For 90 days we keep a record of each request (time, key ID, word count, credits charged and our processing cost) without any text. The text is processed by the model providers behind our engine, which don't train on it.
-- Full details, including which providers process the text, are in our [privacy policy](https://aicheckerhumanizer.com/privacy).
+- What we keep on our side, for how long, and which providers process the text is set out in our [privacy policy](https://aicheckerhumanizer.com/privacy).
 
 ## Install
 

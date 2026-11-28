@@ -2,6 +2,14 @@
   "name": "joplin-plugin-ai-checker-humanizer",
   "version": "1.0.0",
   "description": "Check selected text in a Joplin note for AI writing and humanize it with the AI Checker Humanizer API.",
+  "homepage": "https://aicheckerhumanizer.com/ai-detector",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/supertj/aicheckerhumanizer-joplin.git"
+  },
+  "bugs": {
+    "url": "https://github.com/supertj/aicheckerhumanizer-joplin/issues"
+  },
   "license": "MIT",
   "keywords": [
     "joplin-plugin"
